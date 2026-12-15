@@ -1,6 +1,12 @@
+<div align="center">
+
+<img src=".github/media/RepoBanner.png" alt="Krylo Client Banner" />
+
 # Krylo Client
 
 A personal, custom-branded Minecraft launcher and client built on top of [Polyfrost/OneLauncher](https://github.com/Polyfrost/OneLauncher) (GPL-3.0).
+
+</div>
 
 ## Features
 - **Custom Branding:** Hexagonal **K** crest emblem with dynamic background-aware color tinting.

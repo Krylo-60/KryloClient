@@ -1,0 +1,41 @@
+name: Build Krylo Client (Windows)
+
+on:
+  push:
+    branches: [krylo-client]
+  workflow_dispatch:
+
+concurrency:
+  group: krylo-build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_PROFILE_RELEASE_LTO: thin
+  CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Rust
+        uses: ./.github/actions/setup-rust
+        with:
+          save-cache: true
+          restore-cache: true
+          cache-namespace: krylo-cache
+
+      - name: Build Krylo Client
+        shell: pwsh
+        run: |
+          cargo build -p oneclient_app --release
+          Copy-Item "target\release\oneclient_app.exe" "KryloClient.exe" -Force
+
+      - name: Upload KryloClient.exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: KryloClient-Windows-x64
+          path: KryloClient.exe

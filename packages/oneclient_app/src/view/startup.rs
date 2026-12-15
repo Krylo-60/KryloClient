@@ -199,11 +199,25 @@ impl Component for Startup {
             .vertical()
             .spacing(14.)
             .child(
-                SvgViewer::new(("logo.svg", logo.read().cloned()))
-                    .show_loader(false)
-                    .width(Size::px(288.))
-                    .height(Size::px(60.))
-                    .color(colors::fg_primary()),
+                rect()
+                    .horizontal()
+                    .cross_align(Alignment::Center)
+                    .spacing(14.)
+                    .child(
+                        SvgViewer::new(("logo.svg", logo.read().cloned()))
+                            .show_loader(false)
+                            .width(Size::px(58.))
+                            .height(Size::px(58.))
+                            .color(colors::fg_primary()),
+                    )
+                    .child(
+                        label()
+                            .text("KRYLO CLIENT")
+                            .font_family(crate::theme::font())
+                            .font_weight(FontWeight::BOLD)
+                            .font_size(text_size(34.))
+                            .color(colors::fg_primary()),
+                    ),
             )
             .child(
                 label()

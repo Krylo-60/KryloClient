@@ -28,12 +28,8 @@ fn update_prompt(version: &str) -> Prompt<UpdateAnswer> {
 
 const PROGRESS_STEP: u64 = 256 * 1024;
 
-pub fn spawn_update_check(auto_install: bool, events: EventBus) {
-    tokio::spawn(async move {
-        if let Err(err) = run_check(auto_install, events).await {
-            tracing::warn!("update check failed: {err:#}");
-        }
-    });
+pub fn spawn_update_check(_auto_install: bool, _events: EventBus) {
+    tracing::info!("Upstream binary auto-update is disabled for Krylo Client; run update_krylo.ps1 to pull upstream updates.");
 }
 
 /// Debug-only drives the full auto-update UX

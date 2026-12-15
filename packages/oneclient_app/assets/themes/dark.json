@@ -1,14 +1,14 @@
 {
-  "name": "PolyGlass Dark",
+  "name": "Krylo Dark",
   "colors": {
     "light": false,
-    "page": "#11171C",
-    "page_elevated": "#151C22",
-    "card": "#1A2229",
-    "component": "#1A2229",
-    "border": "#FFFFFF1A",
-    "text": "#D5DBFF",
-    "text_secondary": "#757883",
-    "accent": "#2B4BFF"
+    "page": "#0A0D12",
+    "page_elevated": "#0F141B",
+    "card": "#141B24",
+    "component": "#141B24",
+    "border": "#00E5FF26",
+    "text": "#E6F7FF",
+    "text_secondary": "#7A8FA6",
+    "accent": "#00E5FF"
   }
 }

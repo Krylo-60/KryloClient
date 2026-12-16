@@ -1,4 +1,4 @@
-name: Build Krylo Client (Windows)
+name: Build Krylo Client (All OS)
 
 on:
   push:
@@ -14,28 +14,116 @@ env:
   CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
 
 jobs:
-  build-windows:
-    runs-on: windows-latest
+  build:
+    name: Build (${{ matrix.os_label }})
+    runs-on: ${{ matrix.platform }}
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os_label: Windows-x64
+            platform: windows-latest
+            target: ''
+            os_key: windows
+          - os_label: Windows-ARM64
+            platform: windows-11-arm
+            target: aarch64-pc-windows-msvc
+            os_key: windows
+          - os_label: Linux-x64
+            platform: ubuntu-22.04
+            target: ''
+            os_key: linux
+          - os_label: macOS-AppleSilicon
+            platform: macos-latest
+            target: aarch64-apple-darwin
+            os_key: macos
+          - os_label: macOS-Intel
+            platform: macos-latest
+            target: x86_64-apple-darwin
+            os_key: macos
+
     steps:
       - uses: actions/checkout@v4
 
       - name: Setup Rust
         uses: ./.github/actions/setup-rust
         with:
+          target: ${{ matrix.target }}
           save-cache: true
           restore-cache: true
           cache-namespace: krylo-cache
 
-      - name: Build Krylo Client
+      - name: (Linux) Install system dependencies
+        if: matrix.os_key == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake pkg-config clang python3 \
+            libfontconfig-dev libfreetype-dev \
+            libgl1-mesa-dev libx11-dev libxcursor-dev libxi-dev libxrandr-dev \
+            libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libdbus-1-dev \
+            libfuse2
+
+      - name: (Windows ARM) Set up Skia build environment
+        if: matrix.platform == 'windows-11-arm'
         shell: pwsh
         run: |
-          cargo build -p oneclient_app --release
-          Copy-Item "target\release\oneclient_app.exe" "KryloClient.exe" -Force
+          git config --global core.longpaths true
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          if (-not $vs) { Write-Error 'no Visual Studio installation found'; exit 1 }
+          if (-not (Test-Path "$env:ProgramFiles\LLVM\bin\clang-cl.exe")) { Write-Error 'LLVM is not installed'; exit 1 }
+          New-Item -ItemType Junction -Force -Path "$env:ProgramFiles\Microsoft Visual Studio\2022\BuildTools" -Target $vs -ErrorAction Stop
+          "LLVM_HOME=$env:ProgramFiles\LLVM" >> $env:GITHUB_ENV
+          "$env:ProgramFiles\LLVM\bin" >> $env:GITHUB_PATH
 
-      - name: Upload KryloClient.exe
+      - name: Install cargo-packager (Linux)
+        if: matrix.os_key == 'linux'
+        uses: ./.github/actions/install-cargo-tool
+        with:
+          tool: cargo-packager
+          version: 0.11.8
+
+      - name: Build Krylo Client
+        shell: bash
+        run: |
+          if [ "${{ matrix.platform }}" = windows-11-arm ]; then
+            subst T: "$(cygpath -w "$GITHUB_WORKSPACE")"
+            export CARGO_TARGET_DIR=T:/target
+          fi
+          if [ -n "${{ matrix.target }}" ]; then
+            cargo build --release --bin oneclient_app --target "${{ matrix.target }}"
+          else
+            cargo build --release --bin oneclient_app
+          fi
+
+      - name: Package Linux (.deb & .AppImage)
+        if: matrix.os_key == 'linux'
+        shell: bash
+        run: |
+          mkdir -p dist
+          cp target/release/oneclient_app dist/KryloClient
+          cargo packager --release -p oneclient_app --formats deb,appimage || true
+          find target/release -maxdepth 3 \( -name "*.deb" -o -name "*.AppImage" \) -exec cp {} dist/ \; || true
+
+      - name: Stage Windows / macOS binary
+        if: matrix.os_key != 'linux'
+        shell: bash
+        run: |
+          mkdir -p dist
+          if [ "${{ matrix.os_key }}" = "windows" ]; then
+            if [ "${{ matrix.platform }}" = "windows-11-arm" ]; then
+              cp "T:/target/${{ matrix.target }}/release/oneclient_app.exe" dist/KryloClient.exe
+            else
+              cp target/release/oneclient_app.exe dist/KryloClient.exe
+            fi
+          else
+            cp "target/${{ matrix.target }}/release/oneclient_app" dist/KryloClient-macOS
+          fi
+
+      - name: Upload KryloClient-${{ matrix.os_label }}
         uses: actions/upload-artifact@v4
         with:
-          name: KryloClient-Windows-x64
-          path: KryloClient.exe
+          name: KryloClient-${{ matrix.os_label }}
+          path: dist/*

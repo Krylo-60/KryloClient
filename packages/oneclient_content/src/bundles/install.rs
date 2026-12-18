@@ -1049,8 +1049,6 @@ pub(crate) fn heal_restores<'a>(
     ))
 }
 
-#[tracing::instrument(level = "debug", skip(archive, all_archives, progress, ctx), fields(bundle = %archive.manifest.name))]
-#[allow(clippy::too_many_arguments)]
 async fn cluster_custom_replacements(cluster_id: i64, ctx: &ContentCtx) -> (bool, bool) {
     let mut krims = false;
     let mut plus = false;
@@ -1073,6 +1071,8 @@ async fn cluster_custom_replacements(cluster_id: i64, ctx: &ContentCtx) -> (bool
     (krims, plus)
 }
 
+#[tracing::instrument(level = "debug", skip(archive, all_archives, progress, ctx), fields(bundle = %archive.manifest.name))]
+#[allow(clippy::too_many_arguments)]
 pub async fn install_enabled_bundle_files(
     archive: &BundleArchive,
     all_archives: &[BundleArchive],

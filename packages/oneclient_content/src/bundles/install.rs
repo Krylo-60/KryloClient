@@ -1051,6 +1051,28 @@ pub(crate) fn heal_restores<'a>(
 
 #[tracing::instrument(level = "debug", skip(archive, all_archives, progress, ctx), fields(bundle = %archive.manifest.name))]
 #[allow(clippy::too_many_arguments)]
+async fn cluster_custom_replacements(cluster_id: i64, ctx: &ContentCtx) -> (bool, bool) {
+    let mut krims = false;
+    let mut plus = false;
+    if let Ok(cluster) = PackageStore::get_cluster(cluster_id, ctx).await
+        && let Ok(clusters_dir) = oneclient_common::paths::clusters_dir()
+    {
+        let mods_dir = clusters_dir.join(&cluster.folder_name).join("mods");
+        if let Ok(entries) = std::fs::read_dir(mods_dir) {
+            for entry in entries.flatten() {
+                let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
+                if name.starts_with("krimsconfig") && name.ends_with(".jar") {
+                    krims = true;
+                }
+                if name.starts_with("kryloplus") && name.ends_with(".jar") {
+                    plus = true;
+                }
+            }
+        }
+    }
+    (krims, plus)
+}
+
 pub async fn install_enabled_bundle_files(
     archive: &BundleArchive,
     all_archives: &[BundleArchive],
@@ -1078,27 +1100,7 @@ pub async fn install_enabled_bundle_files(
     // reinstall everything
     let present = PresentContent::load(cluster_id, ctx).await?;
 
-    let (has_krims_config, has_krylo_plus) = {
-        let mut krims = false;
-        let mut plus = false;
-        if let Ok(cluster) = PackageStore::get_cluster(cluster_id, ctx).await
-            && let Ok(clusters_dir) = oneclient_common::paths::clusters_dir()
-        {
-            let mods_dir = clusters_dir.join(&cluster.folder_name).join("mods");
-            if let Ok(entries) = std::fs::read_dir(mods_dir) {
-                for entry in entries.flatten() {
-                    let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
-                    if name.starts_with("krimsconfig") && name.ends_with(".jar") {
-                        krims = true;
-                    }
-                    if name.starts_with("kryloplus") && name.ends_with(".jar") {
-                        plus = true;
-                    }
-                }
-            }
-        }
-        (krims, plus)
-    };
+    let (has_krims_config, has_krylo_plus) = cluster_custom_replacements(cluster_id, ctx).await;
 
     let to_install: Vec<BundleFile> = archive
         .manifest
@@ -1163,6 +1165,15 @@ pub(crate) async fn install_bundle_files(
     ctx: &ContentCtx,
     deadline: Option<Instant>,
 ) -> Vec<(BundleFile, ContentResult<String>)> {
+    let (has_krims_config, has_krylo_plus) = cluster_custom_replacements(cluster_id, ctx).await;
+    let to_install: Vec<BundleFile> = to_install
+        .into_iter()
+        .filter(|file| {
+            let file_lower = file.path.to_ascii_lowercase();
+            !(has_krims_config && file_lower.contains("oneconfig"))
+                && !(has_krylo_plus && file_lower.contains("polyplus"))
+        })
+        .collect();
     if let Some(p) = progress {
         let reserved_bytes: u64 = to_install.iter().map(|f| f.size.max(1)).sum();
         p.expect(

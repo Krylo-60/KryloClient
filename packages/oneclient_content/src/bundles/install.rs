@@ -1049,7 +1049,7 @@ pub(crate) fn heal_restores<'a>(
     ))
 }
 
-async fn cluster_custom_replacements(cluster_id: i64, ctx: &ContentCtx) -> (bool, bool) {
+pub(crate) async fn cluster_custom_replacements(cluster_id: i64, ctx: &ContentCtx) -> (bool, bool) {
     let mut krims = false;
     let mut plus = false;
     if let Ok(cluster) = PackageStore::get_cluster(cluster_id, ctx).await
@@ -1069,6 +1069,17 @@ async fn cluster_custom_replacements(cluster_id: i64, ctx: &ContentCtx) -> (bool
         }
     }
     (krims, plus)
+}
+
+pub(crate) fn should_skip_bundle_file(
+    file: &BundleFile,
+    has_krims_config: bool,
+    has_krylo_plus: bool,
+) -> bool {
+    let file_lower = file.path.to_ascii_lowercase();
+    let pkg_id = file.kind.package_id();
+    (has_krims_config && (file_lower.contains("oneconfig") || pkg_id == "AibBIVmj"))
+        || (has_krylo_plus && (file_lower.contains("polyplus") || pkg_id == "Iw9mZi4a"))
 }
 
 #[tracing::instrument(level = "debug", skip(archive, all_archives, progress, ctx), fields(bundle = %archive.manifest.name))]
@@ -1107,11 +1118,7 @@ pub async fn install_enabled_bundle_files(
         .files
         .iter()
         .filter(|file| {
-            let file_lower = file.path.to_ascii_lowercase();
-            if has_krims_config && file_lower.contains("oneconfig") {
-                return false;
-            }
-            if has_krylo_plus && file_lower.contains("polyplus") {
+            if should_skip_bundle_file(file, has_krims_config, has_krylo_plus) {
                 return false;
             }
             let package_id = file.kind.package_id();
@@ -1168,11 +1175,7 @@ pub(crate) async fn install_bundle_files(
     let (has_krims_config, has_krylo_plus) = cluster_custom_replacements(cluster_id, ctx).await;
     let to_install: Vec<BundleFile> = to_install
         .into_iter()
-        .filter(|file| {
-            let file_lower = file.path.to_ascii_lowercase();
-            !(has_krims_config && file_lower.contains("oneconfig"))
-                && !(has_krylo_plus && file_lower.contains("polyplus"))
-        })
+        .filter(|file| !should_skip_bundle_file(file, has_krims_config, has_krylo_plus))
         .collect();
     if let Some(p) = progress {
         let reserved_bytes: u64 = to_install.iter().map(|f| f.size.max(1)).sum();

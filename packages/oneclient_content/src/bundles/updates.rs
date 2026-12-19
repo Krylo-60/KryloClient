@@ -760,7 +760,17 @@ pub async fn apply_bundle_updates_with(
         }
     }
 
+    let (has_krims_config, has_krylo_plus) =
+        crate::bundles::install::cluster_custom_replacements(cluster_id, ctx).await;
+
     for update in check.updates_available {
+        if crate::bundles::install::should_skip_bundle_file(
+            &update.new_file,
+            has_krims_config,
+            has_krylo_plus,
+        ) {
+            continue;
+        }
         let applied = match install_package_from_bundle(
             &update.new_file,
             update.cluster_id,
@@ -793,6 +803,13 @@ pub async fn apply_bundle_updates_with(
     }
 
     for addition in check.additions_available {
+        if crate::bundles::install::should_skip_bundle_file(
+            &addition.new_file,
+            has_krims_config,
+            has_krylo_plus,
+        ) {
+            continue;
+        }
         let applied = match install_package_from_bundle(
             &addition.new_file,
             addition.cluster_id,

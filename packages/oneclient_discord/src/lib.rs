@@ -11,6 +11,7 @@ const RECONNECT_BACKOFF: Duration = Duration::from_secs(60);
 const IDLE_POLL: Duration = Duration::from_secs(3600);
 
 const LARGE_IMAGE: &str = "krylo";
+const WEBSITE_URL: &str = "https://www.krims-code.net/projects/kryloclient";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RpcStrings {
@@ -199,7 +200,11 @@ impl Worker {
                 Assets::new()
                     .large_image(LARGE_IMAGE)
                     .large_text("Krylo Client"),
-            );
+            )
+            .buttons(vec![Button::new(
+                &self.strings.website_button,
+                WEBSITE_URL,
+            )]);
 
         if let Err(err) = self.client.set_activity(activity) {
             tracing::warn!("Discord RPC set_activity failed: {err}");

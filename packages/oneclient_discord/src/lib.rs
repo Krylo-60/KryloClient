@@ -207,6 +207,11 @@ impl Worker {
             return;
         }
 
+        let (server_details, server_ip) = match self.server_status.split_once('|') {
+            Some((d, ip)) => (d.trim(), ip.trim()),
+            None => (self.server_status.trim(), ""),
+        };
+
         let (details, state) = match &self.presence {
             Presence::Idle => (
                 self.strings.idle_details.as_str(),
@@ -216,18 +221,27 @@ impl Worker {
                 cluster,
                 mc_version,
             } => {
-                if self.server_status.is_empty() {
+                if server_details.is_empty() {
                     (
                         self.strings.playing_details.as_str(),
                         format!("{cluster} ({mc_version})"),
                     )
                 } else {
-                    (
-                        self.server_status.as_str(),
-                        format!("On Minecraft {mc_version}"),
-                    )
+                    (server_details, format!("On Minecraft {mc_version}"))
                 }
             }
+        };
+
+        let server_icon_url = if is_public_server_ip(server_ip) {
+            Some(format!("https://api.mcsrvstat.us/icon/{server_ip}"))
+        } else {
+            None
+        };
+        let large_image = server_icon_url.as_deref().unwrap_or(LARGE_IMAGE);
+        let large_text = if server_icon_url.is_some() {
+            details
+        } else {
+            "Krylo Client"
         };
 
         let activity = Activity::new()
@@ -236,8 +250,8 @@ impl Worker {
             .timestamps(Timestamps::new().start(self.presence_since))
             .assets(
                 Assets::new()
-                    .large_image(LARGE_IMAGE)
-                    .large_text("Krylo Client")
+                    .large_image(large_image)
+                    .large_text(large_text)
                     .small_image(LARGE_IMAGE)
                     .small_text("Krylo Client"),
             )
@@ -296,6 +310,16 @@ impl Worker {
         let _ = self.client.close();
         self.connected = false;
     }
+}
+
+fn is_public_server_ip(ip: &str) -> bool {
+    if ip.is_empty() {
+        return false;
+    }
+    let host = ip.split(':').next().unwrap_or(ip).to_ascii_lowercase();
+    !matches!(host.as_str(), "localhost" | "127.0.0.1" | "0.0.0.0")
+        && !host.starts_with("192.168.")
+        && !host.starts_with("10.")
 }
 
 fn read_server_status() -> String {

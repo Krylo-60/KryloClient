@@ -444,9 +444,16 @@ async fn check_bundle_updates_inner(
         }
     }
 
+    let (has_krims_config, has_krylo_plus) =
+        crate::bundles::install::cluster_custom_replacements(cluster_id, ctx).await;
+
     updates_available.retain(|u| {
         let file_id = u.new_file.kind.package_id();
-        !matches!(
+        !crate::bundles::install::should_skip_bundle_file(
+            &u.new_file,
+            has_krims_config,
+            has_krylo_plus,
+        ) && !matches!(
             overrides_map.get(&(u.bundle_name.clone(), file_id.clone())),
             Some(OverrideType::Removed)
         ) && find_user_suppression(&suppressors, &file_id) != Some(OverrideType::Removed)
@@ -553,6 +560,14 @@ async fn check_bundle_updates_inner(
             planned_addition_keys.insert(file_key);
         }
     }
+
+    additions_available.retain(|a| {
+        !crate::bundles::install::should_skip_bundle_file(
+            &a.new_file,
+            has_krims_config,
+            has_krylo_plus,
+        )
+    });
 
     Ok(BundleUpdateCheckResult {
         cluster_id,

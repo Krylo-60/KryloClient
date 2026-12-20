@@ -9,6 +9,7 @@ use oneclient_common::constants::DISCORD_CLIENT_ID;
 const RECONNECT_BACKOFF: Duration = Duration::from_secs(60);
 
 const IDLE_POLL: Duration = Duration::from_secs(3600);
+const PLAYING_POLL: Duration = Duration::from_secs(3);
 
 const LARGE_IMAGE: &str = "krylo";
 const WEBSITE_URL: &str = "https://www.krims-code.net/projects/kryloclient";
@@ -99,6 +100,7 @@ struct Worker {
     strings: RpcStrings,
     presence_since: i64,
     next_attempt: Instant,
+    server_status: String,
 }
 
 impl Worker {
@@ -112,6 +114,7 @@ impl Worker {
             strings: RpcStrings::default(),
             presence_since: chrono::Utc::now().timestamp(),
             next_attempt: Instant::now(),
+            server_status: String::new(),
         }
     }
 
@@ -124,7 +127,19 @@ impl Worker {
                 Ok(Command::SetStrings(strings)) => self.set_strings(strings),
                 Ok(Command::SetEnabled(enabled)) => self.set_enabled(enabled),
                 Ok(Command::Shutdown) | Err(RecvTimeoutError::Disconnected) => break,
-                Err(RecvTimeoutError::Timeout) => self.publish(),
+                Err(RecvTimeoutError::Timeout) => {
+                    if matches!(self.presence, Presence::Playing { .. }) {
+                        let next_status = read_server_status();
+                        if next_status != self.server_status {
+                            self.server_status = next_status;
+                            self.publish();
+                        } else if !self.connected {
+                            self.publish();
+                        }
+                    } else {
+                        self.publish();
+                    }
+                }
             }
         }
 
@@ -132,8 +147,15 @@ impl Worker {
     }
 
     fn poll_interval(&self) -> Duration {
-        if !self.enabled || self.connected {
+        if !self.enabled {
             return IDLE_POLL;
+        }
+        if self.connected {
+            return if matches!(self.presence, Presence::Playing { .. }) {
+                PLAYING_POLL
+            } else {
+                IDLE_POLL
+            };
         }
 
         self.next_attempt
@@ -148,6 +170,11 @@ impl Worker {
 
         self.presence = presence;
         self.presence_since = chrono::Utc::now().timestamp();
+        self.server_status = if matches!(self.presence, Presence::Playing { .. }) {
+            read_server_status()
+        } else {
+            String::new()
+        };
         self.publish();
     }
 
@@ -180,16 +207,27 @@ impl Worker {
             return;
         }
 
-        let details = match &self.presence {
-            Presence::Idle => self.strings.idle_details.as_str(),
-            Presence::Playing { .. } => self.strings.playing_details.as_str(),
-        };
-        let state = match &self.presence {
-            Presence::Idle => self.strings.idle_state.clone(),
+        let (details, state) = match &self.presence {
+            Presence::Idle => (
+                self.strings.idle_details.as_str(),
+                self.strings.idle_state.clone(),
+            ),
             Presence::Playing {
                 cluster,
                 mc_version,
-            } => format!("{cluster} ({mc_version})"),
+            } => {
+                if self.server_status.is_empty() {
+                    (
+                        self.strings.playing_details.as_str(),
+                        format!("{cluster} ({mc_version})"),
+                    )
+                } else {
+                    (
+                        self.server_status.as_str(),
+                        format!("On Minecraft {mc_version}"),
+                    )
+                }
+            }
         };
 
         let activity = Activity::new()
@@ -199,7 +237,9 @@ impl Worker {
             .assets(
                 Assets::new()
                     .large_image(LARGE_IMAGE)
-                    .large_text("Krylo Client"),
+                    .large_text("Krylo Client")
+                    .small_image(LARGE_IMAGE)
+                    .small_text("Krylo Client"),
             )
             .buttons(vec![Button::new(
                 &self.strings.website_button,
@@ -256,4 +296,16 @@ impl Worker {
         let _ = self.client.close();
         self.connected = false;
     }
+}
+
+fn read_server_status() -> String {
+    let path = std::env::var_os("KRYLO_RPC_STATUS_FILE")
+        .map(std::path::PathBuf::from)
+        .or_else(|| oneclient_common::paths::data_dir().ok().map(|d| d.join("rpc_status.txt")));
+    let Some(path) = path else {
+        return String::new();
+    };
+    std::fs::read_to_string(path)
+        .map(|s| s.trim().to_owned())
+        .unwrap_or_default()
 }

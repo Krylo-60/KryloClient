@@ -21,5 +21,6 @@ Run the 1-click update script in PowerShell to pull the latest upstream `Polyfro
 .\update_krylo.ps1
 ```
 
-## License
-Licensed under **GPL-3.0-only**, matching upstream [Polyfrost/OneLauncher](https://github.com/Polyfrost/OneLauncher).
+## License & Branding Notice
+- **Source Code:** Licensed under **GPL-3.0-only** ([LICENSE](LICENSE)), matching upstream [Polyfrost/OneLauncher](https://github.com/Polyfrost/OneLauncher). You are free to fork, modify, and build your own client from the code under GPL-3.0.
+- **Logos & Brand Assets:** All **Krylo Client** / **Krims Code** branding—including the hexagonal **K** logo (`logo.svg`, `icon-logo.svg`, app icons), [RepoBanner.png](.github/media/RepoBanner.png), and custom artwork—are **not** licensed for reuse and may not be used in other projects without permission. If you fork this repository, please replace the logos and branding with your own.

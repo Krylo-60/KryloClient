@@ -514,6 +514,8 @@ pub async fn install_bundle(
         }
     })?;
 
+    ensure_krylo_custom_mods(&cluster.folder_name, &cluster.mc_version, loader).await;
+
     let archives = bundles
         .archives_for(ctx, &cluster.mc_version, loader)
         .await?;
@@ -1346,6 +1348,8 @@ pub async fn enabled_bundle_bytes(
         }
     })?;
 
+    ensure_krylo_custom_mods(&cluster.folder_name, &cluster.mc_version, loader).await;
+
     let archives = bundles
         .archives_for(ctx, &cluster.mc_version, loader)
         .await?;
@@ -1570,6 +1574,8 @@ pub async fn enabled_bundle_projects(
         }
     })?;
 
+    ensure_krylo_custom_mods(&cluster.folder_name, &cluster.mc_version, loader).await;
+
     let archives = bundles
         .archives_for(ctx, &cluster.mc_version, loader)
         .await?;
@@ -1608,6 +1614,101 @@ pub(crate) async fn bundle_cluster(
     Ok(cluster.uses_bundles().then_some(cluster))
 }
 
+async fn download_krylo_mod(url: &str, dest: &std::path::Path) -> bool {
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(60))
+        .build()
+        .ok();
+    let Some(client) = client else { return false; };
+    let Ok(resp) = client.get(url).send().await else { return false; };
+    if !resp.status().is_success() {
+        return false;
+    }
+    let Ok(bytes) = resp.bytes().await else { return false; };
+    if bytes.is_empty() {
+        return false;
+    }
+    let tmp = dest.with_extension("jar.tmp");
+    if std::fs::write(&tmp, &bytes).is_err() {
+        let _ = std::fs::remove_file(&tmp);
+        return false;
+    }
+    if std::fs::rename(&tmp, dest).is_err() {
+        let _ = std::fs::remove_file(&tmp);
+        return false;
+    }
+    true
+}
+
+async fn ensure_krylo_custom_mods(cluster_folder: &str, mc_version: &str, loader: GameLoader) {
+    let Ok(clusters_dir) = oneclient_common::paths::clusters_dir() else { return; };
+    let mods_dir = clusters_dir.join(cluster_folder).join("mods");
+    if std::fs::create_dir_all(&mods_dir).is_err() {
+        return;
+    }
+
+    let ver = match mc_version {
+        "26.4.1" => "26.4",
+        other => other,
+    };
+    let loader_str = match loader {
+        GameLoader::Fabric => "fabric",
+        _ => {
+            let s = loader.to_string().to_ascii_lowercase();
+            if s.contains("ornithe") { "ornithe" } else { "fabric" }
+        }
+    };
+    if !matches!(ver, "1.8.9" | "1.21.1" | "1.21.11" | "26.1" | "26.2" | "26.3" | "26.4") {
+        return;
+    }
+
+    let mut has_krims = false;
+    let mut has_plus = false;
+    if let Ok(entries) = std::fs::read_dir(&mods_dir) {
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
+            if name.starts_with("krimsconfig") && name.ends_with(".jar") {
+                has_krims = true;
+            }
+            if name.starts_with("kryloplus") && name.ends_with(".jar") {
+                has_plus = true;
+            }
+        }
+    }
+
+    if !has_krims {
+        let fname = format!("KrimsConfig-{ver}-{loader_str}-1.12.1.jar");
+        let url = format!("https://github.com/Krylo-60/KrimsConfig/releases/download/latest/{fname}");
+        if download_krylo_mod(&url, &mods_dir.join(&fname)).await {
+            tracing::info!(file = %fname, "auto-installed KrimsConfig from Krylo-60 releases");
+            if let Ok(entries) = std::fs::read_dir(&mods_dir) {
+                for entry in entries.flatten() {
+                    let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
+                    if name.contains("oneconfig") && name.ends_with(".jar") {
+                        let _ = std::fs::remove_file(entry.path());
+                    }
+                }
+            }
+        }
+    }
+
+    if !has_plus {
+        let fname = format!("KryloPlus-2.7.1+{ver}.jar");
+        let url = format!("https://github.com/Krylo-60/KryloPlus/releases/download/latest/{fname}");
+        if download_krylo_mod(&url, &mods_dir.join(&fname)).await {
+            tracing::info!(file = %fname, "auto-installed KryloPlus from Krylo-60 releases");
+            if let Ok(entries) = std::fs::read_dir(&mods_dir) {
+                for entry in entries.flatten() {
+                    let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
+                    if name.contains("polyplus") && name.ends_with(".jar") {
+                        let _ = std::fs::remove_file(entry.path());
+                    }
+                }
+            }
+        }
+    }
+}
+
 #[tracing::instrument(skip(bundles, progress, ctx))]
 pub async fn install_cluster_bundles(
     cluster_id: i64,
@@ -1628,6 +1729,8 @@ pub async fn install_cluster_bundles(
             reason: format!("unknown loader {}", cluster.mc_loader),
         }
     })?;
+
+    ensure_krylo_custom_mods(&cluster.folder_name, &cluster.mc_version, loader).await;
 
     let archives = bundles
         .archives_for(ctx, &cluster.mc_version, loader)

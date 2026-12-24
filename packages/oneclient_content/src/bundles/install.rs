@@ -1693,7 +1693,7 @@ async fn ensure_krylo_custom_mods(cluster_folder: &str, mc_version: &str, loader
     }
 
     if !has_plus {
-        let fname = format!("KryloPlus-2.7.1+{ver}.jar");
+        let fname = format!("KryloPlus-2.7.1-{ver}.jar");
         let url = format!("https://github.com/Krylo-60/KryloPlus/releases/download/latest/{fname}");
         if download_krylo_mod(&url, &mods_dir.join(&fname)).await {
             tracing::info!(file = %fname, "auto-installed KryloPlus from Krylo-60 releases");

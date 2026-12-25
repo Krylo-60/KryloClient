@@ -244,13 +244,15 @@ impl Worker {
             "Krylo Client"
         };
 
+        let small_badge_url = server_icon_url
+            .as_ref()
+            .map(|_| format!("https://kryloclient.krims-code.net/rpc-badge.png?server={server_ip}"));
         let mut assets = Assets::new()
             .large_image(large_image)
             .large_text(large_text);
-        if server_icon_url.is_some() {
-            let small_url = format!("https://kryloclient.krims-code.net/rpc-badge.png?server={server_ip}");
+        if let Some(small_url) = small_badge_url.as_deref() {
             assets = assets
-                .small_image(&small_url)
+                .small_image(small_url)
                 .small_text("Krylo Client");
         }
 

@@ -244,17 +244,21 @@ impl Worker {
             "Krylo Client"
         };
 
+        let mut assets = Assets::new()
+            .large_image(large_image)
+            .large_text(large_text);
+        if server_icon_url.is_some() {
+            let small_url = format!("https://kryloclient.krims-code.net/rpc-badge.png?server={server_ip}");
+            assets = assets
+                .small_image(&small_url)
+                .small_text("Krylo Client");
+        }
+
         let activity = Activity::new()
             .details(details)
             .state(&state)
             .timestamps(Timestamps::new().start(self.presence_since))
-            .assets(
-                Assets::new()
-                    .large_image(large_image)
-                    .large_text(large_text)
-                    .small_image(LARGE_IMAGE)
-                    .small_text("Krylo Client"),
-            )
+            .assets(assets)
             .buttons(vec![Button::new(
                 &self.strings.website_button,
                 WEBSITE_URL,

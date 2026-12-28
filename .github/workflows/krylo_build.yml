@@ -88,6 +88,7 @@ jobs:
       - name: Build Krylo Client
         shell: bash
         run: |
+          export KRYLO_BUILD_COMMIT="${GITHUB_SHA:0:8}"
           if [ "${{ matrix.platform }}" = windows-11-arm ]; then
             subst T: "$(cygpath -w "$GITHUB_WORKSPACE")"
             export CARGO_TARGET_DIR=T:/target

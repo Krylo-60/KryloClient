@@ -15,6 +15,7 @@ pub mod hooks;
 pub(crate) mod i18n;
 mod install;
 mod keyboard_shortcuts;
+pub mod krylo_updater;
 mod launcher;
 mod layout;
 pub mod loader_update;

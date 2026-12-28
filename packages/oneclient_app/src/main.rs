@@ -80,6 +80,7 @@ impl App for OneClientApp {
                             startup.start_cloud_sync();
                             Actions::check_sessions();
                             microsoft_java::spawn_auto_install();
+                            oneclient_app::krylo_updater::spawn_background_check();
                         }
                         Err(err) => {
                             events::report_startup_failure(&station, &err);
@@ -179,6 +180,10 @@ impl App for OneClientApp {
 }
 
 fn main() {
+    if oneclient_app::krylo_updater::apply_pending_update() {
+        return;
+    }
+
     let cli = oneclient_cli::parse();
 
     let mut builder = Builder::new_multi_thread();
